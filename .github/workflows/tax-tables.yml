@@ -1,0 +1,61 @@
+name: Tax tables
+
+on:
+  schedule:
+    # Mensal, depois das publicações de janeiro
+    - cron: "0 12 5 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: tax-tables
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Extract official INSS/IRRF tables
+        run: python3 tools/tax_tables/update_tables.py
+
+      - name: Check for changes
+        id: diff
+        run: |
+          if git diff --quiet -- app/src/main/assets/tax_tables.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open pull request
+        if: steps.diff.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v6
+        with:
+          branch: chore/tax-tables
+          delete-branch: true
+          add-paths: app/src/main/assets/tax_tables.json
+          commit-message: "chore: atualizar tabelas de INSS e IRRF"
+          title: "chore: atualizar tabelas de INSS e IRRF"
+          body: |
+            Atualização automática extraída das páginas oficiais:
+
+            - INSS: https://www.gov.br/inss/pt-br/direitos-e-deveres/inscricao-e-contribuicao/tabela-de-contribuicao-mensal
+            - IRRF: https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas
+
+            O script valida as faixas e só grava quando INSS e Receita estão no mesmo ano.
+            Revise o diff e rode os testes antes do merge. O app passa a usar a tabela
+            nova no próximo release.
+
+      - name: Summary
+        run: |
+          echo "Tabela alterada: ${{ steps.diff.outputs.changed }}" >> "$GITHUB_STEP_SUMMARY"

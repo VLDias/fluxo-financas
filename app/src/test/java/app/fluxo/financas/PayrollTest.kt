@@ -1,6 +1,7 @@
 package app.fluxo.financas
 
-import app.fluxo.financas.salary.PayrollCalculator2026
+import app.fluxo.financas.salary.PayrollCalculator
+import app.fluxo.financas.salary.PayrollTables2026
 import app.fluxo.financas.salary.PayrollDiscount
 import app.fluxo.financas.salary.SalaryConfig
 import app.fluxo.financas.salary.VacationConfig
@@ -11,19 +12,28 @@ import org.junit.Test
 class PayrollTest {
 
     @Test
+    fun `calculator uses the provided table`() {
+        val custom = PayrollTables2026.table.copy(
+            year = 2027,
+            inss = PayrollTables2026.table.inss.map { it.copy(rateBp = 1000) }
+        )
+        assertEquals(10000L, PayrollCalculator.inss(100000, custom))
+    }
+
+    @Test
     fun `inss 2026 progressive`() {
-        assertEquals(7500L, PayrollCalculator2026.inss(100000))
-        assertEquals(12158L, PayrollCalculator2026.inss(162100))
-        assertEquals(50151L, PayrollCalculator2026.inss(500000))
-        assertEquals(64151L, PayrollCalculator2026.inss(600000))
-        assertEquals(98809L, PayrollCalculator2026.inss(847555))
-        assertEquals(98809L, PayrollCalculator2026.inss(1500000))
+        assertEquals(7500L, PayrollCalculator.inss(100000))
+        assertEquals(12158L, PayrollCalculator.inss(162100))
+        assertEquals(50151L, PayrollCalculator.inss(500000))
+        assertEquals(64151L, PayrollCalculator.inss(600000))
+        assertEquals(98809L, PayrollCalculator.inss(847555))
+        assertEquals(98809L, PayrollCalculator.inss(1500000))
     }
 
     @Test
     fun `irrf 2026 exemption up to 5000`() {
-        val inss = PayrollCalculator2026.inss(500000)
-        val irrf = PayrollCalculator2026.irrf(500000, inss, 0)
+        val inss = PayrollCalculator.inss(500000)
+        val irrf = PayrollCalculator.irrf(500000, inss, 0)
         assertEquals(0L, irrf.tax)
         assertEquals(31289L, irrf.reduction)
         assertTrue(irrf.usedSimplified)
@@ -31,16 +41,16 @@ class PayrollTest {
 
     @Test
     fun `irrf between 5000 and 7350`() {
-        val inss = PayrollCalculator2026.inss(600000)
-        val irrf = PayrollCalculator2026.irrf(600000, inss, 0)
+        val inss = PayrollCalculator.inss(600000)
+        val irrf = PayrollCalculator.irrf(600000, inss, 0)
         assertEquals(17975L, irrf.reduction)
         assertEquals(38510L, irrf.tax)
     }
 
     @Test
     fun `irrf above 7350 has no reduction`() {
-        val inss = PayrollCalculator2026.inss(800000)
-        val irrf = PayrollCalculator2026.irrf(800000, inss, 0)
+        val inss = PayrollCalculator.inss(800000)
+        val irrf = PayrollCalculator.irrf(800000, inss, 0)
         assertEquals(0L, irrf.reduction)
         assertTrue(irrf.tax > 100000L)
     }
@@ -48,7 +58,7 @@ class PayrollTest {
     @Test
     fun `monthly split 30 70 with irrf on first`() {
         val cfg = SalaryConfig(grossCents = 600000, dependents = 0)
-        val m = PayrollCalculator2026.computeMonth(cfg, 11, VacationConfig())
+        val m = PayrollCalculator.computeMonth(cfg, 11, VacationConfig())
         assertEquals(600000L, m.salaryBase)
         assertEquals(64151L, m.inss)
         assertEquals(38510L, m.irrf.tax)
@@ -66,7 +76,7 @@ class PayrollTest {
                 PayrollDiscount("2", "Sindicato", percent = true, value = 100)
             )
         )
-        val m = PayrollCalculator2026.computeMonth(cfg, 11, VacationConfig())
+        val m = PayrollCalculator.computeMonth(cfg, 11, VacationConfig())
         assertEquals(36000L, m.discounts)
         assertEquals(497339L - 36000L, m.netSalary)
     }
@@ -74,7 +84,7 @@ class PayrollTest {
     @Test
     fun `thirteenth two installments`() {
         val cfg = SalaryConfig(grossCents = 600000)
-        val m = PayrollCalculator2026.computeMonth(cfg, 11, VacationConfig())
+        val m = PayrollCalculator.computeMonth(cfg, 11, VacationConfig())
         val t = requireNotNull(m.thirteenth)
         assertEquals(600000L, t.grossCents)
         assertEquals(64151L, t.inss)
@@ -88,7 +98,7 @@ class PayrollTest {
     @Test
     fun `vacation 30 days with third and no abono`() {
         val cfg = SalaryConfig(grossCents = 600000)
-        val m = PayrollCalculator2026.computeMonth(cfg, 5, VacationConfig(days = 30))
+        val m = PayrollCalculator.computeMonth(cfg, 5, VacationConfig(days = 30))
         assertEquals(0L, m.salaryBase)
         assertEquals(600000L, m.vacationBase)
         assertEquals(200000L, m.vacationThird)
@@ -101,7 +111,7 @@ class PayrollTest {
     @Test
     fun `vacation with abono is exempt`() {
         val cfg = SalaryConfig(grossCents = 600000)
-        val m = PayrollCalculator2026.computeMonth(cfg, 5, VacationConfig(days = 20, sellTenDays = true))
+        val m = PayrollCalculator.computeMonth(cfg, 5, VacationConfig(days = 20, sellTenDays = true))
         assertEquals(0L, m.salaryBase)
         assertEquals(400000L, m.vacationBase)
         assertEquals(133333L, m.vacationThird)
@@ -113,9 +123,9 @@ class PayrollTest {
     @Test
     fun `second payment date falls back to last day`() {
         val cfg = SalaryConfig()
-        assertEquals(java.time.LocalDate.of(2027, 2, 28), PayrollCalculator2026.secondPaymentDate(cfg, java.time.YearMonth.of(2027, 2)))
-        assertEquals(java.time.LocalDate.of(2027, 1, 21), PayrollCalculator2026.secondPaymentDate(cfg.copy(secondDay = 21), java.time.YearMonth.of(2027, 1)))
-        assertEquals(java.time.LocalDate.of(2027, 1, 31), PayrollCalculator2026.secondPaymentDate(cfg.copy(secondDay = 31), java.time.YearMonth.of(2027, 1)))
+        assertEquals(java.time.LocalDate.of(2027, 2, 28), PayrollCalculator.secondPaymentDate(cfg, java.time.YearMonth.of(2027, 2)))
+        assertEquals(java.time.LocalDate.of(2027, 1, 21), PayrollCalculator.secondPaymentDate(cfg.copy(secondDay = 21), java.time.YearMonth.of(2027, 1)))
+        assertEquals(java.time.LocalDate.of(2027, 1, 31), PayrollCalculator.secondPaymentDate(cfg.copy(secondDay = 31), java.time.YearMonth.of(2027, 1)))
     }
 
     @Test
@@ -123,7 +133,7 @@ class PayrollTest {
         val cfg = SalaryConfig(secondNextMonth = true, secondBusinessDay = true, secondBusinessDayNumber = 5)
         assertEquals(
             java.time.LocalDate.of(2026, 12, 7),
-            PayrollCalculator2026.secondPaymentDate(cfg, java.time.YearMonth.of(2026, 11))
+            PayrollCalculator.secondPaymentDate(cfg, java.time.YearMonth.of(2026, 11))
         )
     }
 
@@ -151,8 +161,8 @@ class PayrollTest {
             thirteenthFirstDay = 30,
             thirteenthSecondDay = 20
         )
-        val payroll = PayrollCalculator2026.computeMonth(cfg, 11, VacationConfig())
-        val payments = PayrollCalculator2026.payments(cfg, java.time.YearMonth.of(2026, 11), payroll)
+        val payroll = PayrollCalculator.computeMonth(cfg, 11, VacationConfig())
+        val payments = PayrollCalculator.payments(cfg, java.time.YearMonth.of(2026, 11), payroll)
         assertEquals(3, payments.size)
         assertEquals(java.time.LocalDate.of(2026, 11, 19), payments[0].date)
         assertEquals(java.time.LocalDate.of(2026, 12, 7), payments[1].date)
@@ -165,7 +175,7 @@ class PayrollTest {
         val cfg = SalaryConfig(secondNextMonth = true, secondDay = 5)
         assertEquals(
             java.time.LocalDate.of(2027, 1, 5),
-            PayrollCalculator2026.secondPaymentDate(cfg, java.time.YearMonth.of(2026, 12))
+            PayrollCalculator.secondPaymentDate(cfg, java.time.YearMonth.of(2026, 12))
         )
     }
 }

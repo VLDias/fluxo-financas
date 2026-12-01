@@ -15,9 +15,10 @@ import app.fluxo.financas.forecast.ForecastCalculator
 import app.fluxo.financas.forecast.MonthlyAverages
 import app.fluxo.financas.forecast.MonthlyTotal
 import app.fluxo.financas.salary.MonthPayroll
-import app.fluxo.financas.salary.PayrollCalculator2026
+import app.fluxo.financas.salary.PayrollCalculator
 import app.fluxo.financas.salary.SalaryConfig
 import app.fluxo.financas.salary.SalaryPaymentKind
+import app.fluxo.financas.salary.TaxTableStore
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -40,6 +41,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard), Refreshable {
     private var _binding: FragmentDashboardBinding? = null
     private val binding get() = _binding!!
     private val repo by lazy { Repo.get(requireContext()) }
+    private val taxTables by lazy { TaxTableStore.get(requireContext()) }
     private var month: YearMonth = Dates.currentMonth()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -88,10 +90,11 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard), Refreshable {
             val now = System.currentTimeMillis()
             val available = repo.balanceUntil(now)
             val salaryConfig = repo.salaryVersion(month).config
-            val payroll = PayrollCalculator2026.computeMonth(
+            val payroll = PayrollCalculator.computeMonth(
                 salaryConfig,
                 month.monthValue,
-                repo.vacation(month)
+                repo.vacation(month),
+                taxTables.forYear(month.year)
             )
             if (_binding == null) return@launch
             bindSummary(available, summary.balanceCents, summary.incomeCents, summary.expenseCents)
@@ -161,7 +164,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard), Refreshable {
             binding.salaryCard.visibleIf(false)
             return
         }
-        val payments = PayrollCalculator2026.payments(config, month, payroll)
+        val payments = PayrollCalculator.payments(config, month, payroll)
         if (payments.isEmpty()) {
             binding.salaryCard.visibleIf(false)
             return

@@ -77,6 +77,25 @@ keyPassword=...
 
 ## Cálculos de folha
 
+### Tabelas por ano
+
+As tabelas ficam em `app/src/main/assets/tax_tables.json`, uma por ano. O app usa
+a tabela do ano do mês que está sendo calculado; se o ano ainda não estiver no
+JSON, usa a mais recente anterior e avisa na aba Salário. Assim, atualizar 2027
+não recalcula 2026.
+
+O JSON é gerado a partir das páginas oficiais por:
+
+```bash
+python3 tools/tax_tables/update_tables.py
+```
+
+O workflow [Tax tables](.github/workflows/tax-tables.yml) roda mensalmente, valida
+as faixas e abre um PR quando a publicação muda. O app continua **offline**: a
+tabela nova só chega aos aparelhos em um release novo.
+
+### Premissas
+
 As tabelas padrão são as oficiais de **2026**:
 
 - INSS: [tabela de contribuição mensal](https://www.gov.br/inss/pt-br/direitos-e-deveres/inscricao-e-contribuicao/tabela-de-contribuicao-mensal) (Portaria Interministerial MPS/MF nº 13/2026).

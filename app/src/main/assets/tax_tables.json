@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "sources": {
+    "inss": "https://www.gov.br/inss/pt-br/direitos-e-deveres/inscricao-e-contribuicao/tabela-de-contribuicao-mensal",
+    "irrf": "https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas/2026"
+  },
+  "tables": [
+    {
+      "year": 2026,
+      "inss": [
+        {
+          "upToCents": 162100,
+          "rateBp": 750
+        },
+        {
+          "upToCents": 290284,
+          "rateBp": 900
+        },
+        {
+          "upToCents": 435427,
+          "rateBp": 1200
+        },
+        {
+          "upToCents": 847555,
+          "rateBp": 1400
+        }
+      ],
+      "irrf": [
+        {
+          "upToCents": 242880,
+          "rateBp": 0,
+          "deductionCents": 0
+        },
+        {
+          "upToCents": 282665,
+          "rateBp": 750,
+          "deductionCents": 18216
+        },
+        {
+          "upToCents": 375105,
+          "rateBp": 1500,
+          "deductionCents": 39416
+        },
+        {
+          "upToCents": 466468,
+          "rateBp": 2250,
+          "deductionCents": 67549
+        },
+        {
+          "upToCents": null,
+          "rateBp": 2750,
+          "deductionCents": 90873
+        }
+      ],
+      "dependentDeductionCents": 18959,
+      "simplifiedLimitCents": 60720,
+      "reduction": {
+        "capCents": 31289,
+        "thresholdCents": 500000,
+        "zeroAtCents": 735000,
+        "interceptCents": 97862,
+        "slope": 0.133145
+      }
+    }
+  ]
+}

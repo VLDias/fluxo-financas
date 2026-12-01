@@ -222,4 +222,6 @@
     <string name="salary_payment_first">1ª parcela</string>
     <string name="salary_payment_second">2ª parcela</string>
     <string name="salary_payment_thirteenth">13º salário</string>
+    <string name="salary_table_used">Cálculo com a tabela oficial de %d. Férias: 1/3 no IRRF e fora do INSS; abono isento. Estimativa: confira o holerite.</string>
+    <string name="salary_table_stale">A tabela de %1$d ainda não está incluída; usando a de %2$d. Atualize o app quando a nova tabela for publicada.</string>
 </resources>

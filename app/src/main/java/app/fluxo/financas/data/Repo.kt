@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import app.fluxo.financas.forecast.MonthlyTotal
 import app.fluxo.financas.notify.NotificationParser
 import app.fluxo.financas.salary.MonthPayroll
-import app.fluxo.financas.salary.PayrollCalculator2026
+import app.fluxo.financas.salary.PayrollCalculator
 import app.fluxo.financas.salary.PayrollDiscount
 import app.fluxo.financas.salary.SalaryConfig
 import app.fluxo.financas.salary.SalaryVersion
@@ -496,7 +496,7 @@ class Repo private constructor(context: Context) {
             val firstLabel = if (hasVacation) "Salário + férias — 1ª parcela" else "Salário — 1ª parcela"
             val secondLabel = if (hasVacation) "Salário + férias — 2ª parcela" else "Salário — 2ª parcela"
             val firstDate = LocalDate.of(ym.year, ym.monthValue, config.firstDay.coerceIn(1, monthLength))
-            val secondDate = PayrollCalculator2026.secondPaymentDate(config, ym)
+            val secondDate = PayrollCalculator.secondPaymentDate(config, ym)
             insert(firstDate, firstLabel, payroll.firstInstallment, "salary:${Dates.key(ym)}:1", note)
             insert(secondDate, secondLabel, payroll.secondInstallment, "salary:${Dates.key(ym)}:2", note)
             if (payroll.thirteenthThisMonth > 0) {

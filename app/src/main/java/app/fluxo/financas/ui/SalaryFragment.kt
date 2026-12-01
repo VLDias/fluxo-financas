@@ -15,8 +15,10 @@ import app.fluxo.financas.data.Repo
 import app.fluxo.financas.databinding.FragmentSalaryBinding
 import app.fluxo.financas.databinding.ItemPayrollRowBinding
 import app.fluxo.financas.salary.MonthPayroll
-import app.fluxo.financas.salary.PayrollCalculator2026
+import app.fluxo.financas.salary.PayrollCalculator
 import app.fluxo.financas.salary.SalaryConfig
+import app.fluxo.financas.salary.TaxTable
+import app.fluxo.financas.salary.TaxTableStore
 import app.fluxo.financas.salary.VacationConfig
 import app.fluxo.financas.util.Dates
 import app.fluxo.financas.util.visibleIf
@@ -33,6 +35,7 @@ class SalaryFragment : Fragment(R.layout.fragment_salary), Refreshable {
     private var _binding: FragmentSalaryBinding? = null
     private val binding get() = _binding!!
     private val repo by lazy { Repo.get(requireContext()) }
+    private val taxTables by lazy { TaxTableStore.get(requireContext()) }
     private var month: YearMonth = Dates.currentMonth()
     private var config = SalaryConfig()
     private var effectiveMonth: YearMonth? = null
@@ -133,7 +136,7 @@ class SalaryFragment : Fragment(R.layout.fragment_salary), Refreshable {
             binding.configSummary.text = getString(R.string.salary_empty)
             return
         }
-        val secondDate = PayrollCalculator2026.secondPaymentDate(config, month)
+        val secondDate = PayrollCalculator.secondPaymentDate(config, month)
         val secondShort = shortDate(secondDate)
         val secondText = if (config.secondBusinessDay) {
             getString(R.string.salary_second_summary_business, config.secondBusinessDayNumber) + " ($secondShort)"
@@ -173,12 +176,18 @@ class SalaryFragment : Fragment(R.layout.fragment_salary), Refreshable {
 
     private fun computeAndBind() {
         if (_binding == null) return
-        val result = PayrollCalculator2026.computeMonth(config, month.monthValue, vacation)
+        val table = taxTables.forYear(month.year)
+        val result = PayrollCalculator.computeMonth(config, month.monthValue, vacation, table)
         payroll = result
-        bind(result)
+        bind(result, table)
     }
 
-    private fun bind(p: MonthPayroll) {
+    private fun bind(p: MonthPayroll, table: TaxTable) {
+        binding.tableNote.text = if (table.year == month.year) {
+            getString(R.string.salary_table_used, table.year)
+        } else {
+            getString(R.string.salary_table_stale, month.year, table.year)
+        }
         val hasSalary = config.grossCents > 0
         binding.netLabel.setText(
             if (p.thirteenthThisMonth > 0) R.string.salary_net_with_13 else R.string.salary_net
@@ -224,7 +233,7 @@ class SalaryFragment : Fragment(R.layout.fragment_salary), Refreshable {
             }
         }
 
-        val secondDate = PayrollCalculator2026.secondPaymentDate(config, month)
+        val secondDate = PayrollCalculator.secondPaymentDate(config, month)
         binding.firstLabel.text = getString(R.string.salary_first_installment, config.firstDay)
         binding.secondLabel.text = getString(R.string.salary_second_installment_date, shortDate(secondDate))
         binding.firstValue.text = Money.format(p.firstInstallment)

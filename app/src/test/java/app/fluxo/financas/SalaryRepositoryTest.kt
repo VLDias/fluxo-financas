@@ -3,7 +3,7 @@ package app.fluxo.financas
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.fluxo.financas.data.Repo
-import app.fluxo.financas.salary.PayrollCalculator2026
+import app.fluxo.financas.salary.PayrollCalculator
 import app.fluxo.financas.salary.PayrollDiscount
 import app.fluxo.financas.salary.SalaryConfig
 import app.fluxo.financas.salary.VacationConfig
@@ -60,7 +60,7 @@ class SalaryRepositoryTest {
         assertEquals(20, vacation.days)
         assertTrue(vacation.sellTenDays)
 
-        val payroll = PayrollCalculator2026.computeMonth(loaded, ym.monthValue, vacation)
+        val payroll = PayrollCalculator.computeMonth(loaded, ym.monthValue, vacation)
         val created = repo.launchSalary(ym, loaded, payroll)
         assertTrue("created=$created", created >= 2)
         val salaryTxns = repo.transactions(ym, "Salário") + repo.transactions(ym.plusMonths(1), "Salário")
@@ -85,7 +85,7 @@ class SalaryRepositoryTest {
             secondBusinessDayNumber = 5
         )
         repo.saveSalaryConfig(config, ref)
-        val payroll = PayrollCalculator2026.computeMonth(config, ref.monthValue, VacationConfig())
+        val payroll = PayrollCalculator.computeMonth(config, ref.monthValue, VacationConfig())
         repo.launchSalary(ref, config, payroll)
 
         val december = repo.transactions(java.time.YearMonth.of(2026, 12))
@@ -119,7 +119,7 @@ class SalaryRepositoryTest {
             thirteenthSecondDay = 10
         )
         repo.saveSalaryConfig(config, ref)
-        val payroll = PayrollCalculator2026.computeMonth(config, ref.monthValue, VacationConfig())
+        val payroll = PayrollCalculator.computeMonth(config, ref.monthValue, VacationConfig())
         repo.launchSalary(ref, config, payroll)
 
         val nov = repo.transactions(ref)

@@ -99,51 +99,84 @@ data class MonthPayroll(
     val totalNet: Long
 )
 
+data class TaxBracket(
+    /** null na última faixa do IRRF significa "sem teto". */
+    val upToCents: Long?,
+    val rateBp: Int,
+    val deductionCents: Long = 0
+)
+
+data class TaxReduction(
+    val capCents: Long,
+    val thresholdCents: Long,
+    val zeroAtCents: Long,
+    val interceptCents: Long,
+    val slope: Double
+)
+
+data class TaxTable(
+    val year: Int,
+    val inss: List<TaxBracket>,
+    val irrf: List<TaxBracket>,
+    val dependentDeductionCents: Long,
+    val simplifiedLimitCents: Long,
+    val reduction: TaxReduction
+) {
+    val inssCeilingCents: Long get() = inss.lastOrNull()?.upToCents ?: 0L
+}
+
+/** Tabelas oficiais de 2026 (INSS: Portaria MPS/MF 13/2026; IRRF: Leis 15.191/2025 e 15.270/2025). */
+object PayrollTables2026 {
+    val table = TaxTable(
+        year = 2026,
+        inss = listOf(
+            TaxBracket(162100, 750),
+            TaxBracket(290284, 900),
+            TaxBracket(435427, 1200),
+            TaxBracket(847555, 1400)
+        ),
+        irrf = listOf(
+            TaxBracket(242880, 0, 0),
+            TaxBracket(282665, 750, 18216),
+            TaxBracket(375105, 1500, 39416),
+            TaxBracket(466468, 2250, 67549),
+            TaxBracket(null, 2750, 90873)
+        ),
+        dependentDeductionCents = 18959,
+        simplifiedLimitCents = 60720,
+        reduction = TaxReduction(
+            capCents = 31289,
+            thresholdCents = 500000,
+            zeroAtCents = 735000,
+            interceptCents = 97862,
+            slope = 0.133145
+        )
+    )
+}
+
 /**
- * Tabelas oficiais 2026.
- * INSS: Portaria Interministerial MPS/MF nº 13, de 09/01/2026.
- * IRRF: Lei 15.191/2025 (tabela progressiva) + Lei 15.270/2025 (redução mensal).
+ * Cálculo CLT. A tabela vigente é sempre passada pelo chamador; o padrão é 2026
+ * apenas para testes e como fallback quando o JSON de tabelas não existe.
  *
  * Premissas de férias: 1/3 constitucional entra no IRRF e não no INSS (STF, Tema 985);
  * abono pecuniário (10 dias) é isento de INSS e IRRF.
  */
-object PayrollCalculator2026 {
+object PayrollCalculator {
 
-    private val inssBrackets = listOf(
-        162100L to 750,     // até 1.621,00 -> 7,5%
-        290284L to 900,     // até 2.902,84 -> 9%
-        435427L to 1200,    // até 4.354,27 -> 12%
-        847555L to 1400     // até 8.475,55 -> 14%
-    )
+    val defaultTable: TaxTable get() = PayrollTables2026.table
 
-    private val irrfBrackets = listOf(
-        242880L to 0,
-        282665L to 750,
-        375105L to 1500,
-        466468L to 2250,
-        Long.MAX_VALUE to 2750
-    )
-    private val irrfDeductions = listOf(0L, 18216L, 39416L, 67549L, 90873L)
-
-    const val dependentDeduction = 18959L      // R$ 189,59
-    const val simplifiedLimit = 60720L         // R$ 607,20
-    const val reductionCap = 31289L            // R$ 312,89
-    const val reductionThreshold = 500000L     // R$ 5.000,00
-    const val reductionZeroAt = 735000L        // R$ 7.350,00
-    private val reductionIntercept = BigDecimal("97862")
-    private val reductionSlope = BigDecimal("0.133145")
-
-    fun inss(grossCents: Long): Long {
+    fun inss(grossCents: Long, table: TaxTable = defaultTable): Long {
         if (grossCents <= 0) return 0
         var previous = 0L
         var total = BigDecimal.ZERO
-        for ((cap, rateBp) in inssBrackets) {
+        for (bracket in table.inss) {
+            val cap = bracket.upToCents ?: continue
             if (grossCents <= previous) break
             val portion = minOf(grossCents, cap) - previous
             if (portion > 0) {
                 total = total.add(
                     BigDecimal.valueOf(portion)
-                        .multiply(BigDecimal.valueOf(rateBp.toLong()))
+                        .multiply(BigDecimal.valueOf(bracket.rateBp.toLong()))
                         .divide(BigDecimal.valueOf(10_000), 8, RoundingMode.HALF_UP)
                 )
             }
@@ -152,17 +185,23 @@ object PayrollCalculator2026 {
         return total.setScale(0, RoundingMode.HALF_UP).toLong()
     }
 
-    fun irrf(grossTaxableCents: Long, inssCents: Long, dependents: Int): IrrfBreakdown {
+    fun irrf(
+        grossTaxableCents: Long,
+        inssCents: Long,
+        dependents: Int,
+        table: TaxTable = defaultTable
+    ): IrrfBreakdown {
         if (grossTaxableCents <= 0) return IrrfBreakdown(0, 0, 0, 0, 0, 0, false)
-        val legal = inssCents + dependents.coerceAtLeast(0) * dependentDeduction
-        val simplified = minOf(grossTaxableCents * 2500 / 10_000, simplifiedLimit)
+        val legal = inssCents + dependents.coerceAtLeast(0) * table.dependentDeductionCents
+        val simplified = minOf(grossTaxableCents * 2500 / 10_000, table.simplifiedLimitCents)
         val usedSimplified = simplified > legal
         val deduction = if (usedSimplified) simplified else legal
         val base = (grossTaxableCents - deduction).coerceAtLeast(0)
 
-        val index = irrfBrackets.indexOfFirst { base <= it.first }.let { if (it < 0) irrfBrackets.lastIndex else it }
-        val rateBp = irrfBrackets[index].second
-        val fixedDeduction = irrfDeductions[index]
+        val index = table.irrf.indexOfFirst { it.upToCents == null || base <= it.upToCents }
+            .let { if (it < 0) table.irrf.lastIndex else it }
+        val rateBp = table.irrf[index].rateBp
+        val fixedDeduction = table.irrf[index].deductionCents
         val taxBefore = if (base == 0L) 0L else {
             BigDecimal.valueOf(base)
                 .multiply(BigDecimal.valueOf(rateBp.toLong()))
@@ -174,11 +213,17 @@ object PayrollCalculator2026 {
         }
 
         val reduction = when {
-            grossTaxableCents <= reductionThreshold -> minOf(taxBefore, reductionCap)
-            grossTaxableCents <= reductionZeroAt -> {
-                val formula = reductionIntercept.subtract(
-                    reductionSlope.multiply(BigDecimal.valueOf(grossTaxableCents))
-                ).setScale(0, RoundingMode.HALF_UP).toLong().coerceAtLeast(0)
+            grossTaxableCents <= table.reduction.thresholdCents ->
+                minOf(taxBefore, table.reduction.capCents)
+            grossTaxableCents <= table.reduction.zeroAtCents -> {
+                val formula = BigDecimal.valueOf(table.reduction.interceptCents)
+                    .subtract(
+                        BigDecimal(table.reduction.slope.toString())
+                            .multiply(BigDecimal.valueOf(grossTaxableCents))
+                    )
+                    .setScale(0, RoundingMode.HALF_UP)
+                    .toLong()
+                    .coerceAtLeast(0)
                 minOf(taxBefore, formula)
             }
             else -> 0L
@@ -195,7 +240,12 @@ object PayrollCalculator2026 {
         )
     }
 
-    fun computeMonth(config: SalaryConfig, month: Int, vacation: VacationConfig): MonthPayroll {
+    fun computeMonth(
+        config: SalaryConfig,
+        month: Int,
+        vacation: VacationConfig,
+        table: TaxTable = defaultTable
+    ): MonthPayroll {
         val gross = config.grossCents.coerceAtLeast(0)
         val vacationDays = vacation.days.coerceIn(0, 30)
         val abonoDays = if (vacation.sellTenDays && vacationDays + 10 <= 30) 10 else 0
@@ -209,15 +259,15 @@ object PayrollCalculator2026 {
 
         val grossTaxable = salaryBase + vacationBase + vacationThird
         val inssBase = salaryBase + vacationBase
-        val inss = inss(inssBase)
-        val irrfLine = irrf(grossTaxable, inss, config.dependents)
+        val inss = inss(inssBase, table)
+        val irrfLine = irrf(grossTaxable, inss, config.dependents, table)
         val discounts = discountsFor(config.discounts, gross)
         val netSalary = grossTaxable + abonoBase + abonoThird - inss - irrfLine.tax - discounts
 
         val thirteenth = if (config.thirteenthEnabled && config.monthsWorked > 0) {
             val gross13 = gross * config.monthsWorked.coerceIn(1, 12) / 12
-            val inss13 = inss(gross13)
-            val irrf13 = irrf(gross13, inss13, config.dependents).tax
+            val inss13 = inss(gross13, table)
+            val irrf13 = irrf(gross13, inss13, config.dependents, table).tax
             val disc13 = discountsFor(config.discounts.filter { it.applyToThirteenth }, gross13)
             val first13 = gross13 / 2
             ThirteenthPayroll(
@@ -268,10 +318,6 @@ object PayrollCalculator2026 {
             if (d.percent) base * d.value / 10_000 else d.value
         }
 
-    /**
-     * Data efetiva da 2ª parcela. Pode cair no mês seguinte e/ou no N-ésimo dia útil.
-     * Ex.: referência novembro/2026, 5º dia útil do mês seguinte -> 07/12/2026.
-     */
     /** Parcelas previstas do mês de referência, com as datas efetivas de pagamento. */
     fun payments(config: SalaryConfig, reference: YearMonth, payroll: MonthPayroll): List<SalaryPayment> {
         val monthLength = reference.lengthOfMonth()
@@ -304,6 +350,10 @@ object PayrollCalculator2026 {
         return list.filter { it.amountCents > 0 }
     }
 
+    /**
+     * Data efetiva da 2ª parcela. Pode cair no mês seguinte e/ou no N-ésimo dia útil.
+     * Ex.: referência novembro/2026, 5º dia útil do mês seguinte -> 07/12/2026.
+     */
     fun secondPaymentDate(config: SalaryConfig, reference: YearMonth): LocalDate {
         val target = if (config.secondNextMonth) reference.plusMonths(1) else reference
         return if (config.secondBusinessDay) {
